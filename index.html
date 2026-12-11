@@ -77,9 +77,9 @@
 
     <div class="card">
       <h2>1. Φωτογραφίες</h2>
-      <p class="muted">Έως 3 φωτογραφίες. Βάλε και μία με την ετικέτα ή τον αριθμό, αν υπάρχει.</p>
-      <input id="photos" type="file" accept="image/*" multiple class="hidden">
-      <button class="btn big" id="pick">📷 Διάλεξε ή τράβηξε φωτογραφίες</button>
+      <p class="muted">Τράβα έως 3, μία μία. Καλό είναι η μία να δείχνει την ετικέτα ή τον αριθμό, αν υπάρχει.</p>
+      <input id="photos" type="file" accept="image/*" class="hidden">
+      <button class="btn big" id="pick">📷 Τράβηξε φωτογραφία (1/3)</button>
       <div class="thumbs" id="thumbs"></div>
       <label for="hint">Τι ξέρεις γι' αυτό; (προαιρετικό)</label>
       <input type="text" id="hint" placeholder="π.χ. φανέλα 2004, φορεμένη 2 φορές, έχει λεκέ">
@@ -135,8 +135,15 @@
           <button class="btn" id="cDesc">Αντιγραφή περιγραφής</button>
         </div>
         <div style="height:8px"></div>
-        <button class="btn primary big" id="openVinted">Αποθήκευση & άνοιγμα Vinted</button>
-        <p class="muted">Η περιγραφή αντιγράφεται αυτόματα. Στο Vinted πατάς «Πούλησε», βάζεις τις φωτογραφίες από τη συλλογή σου και επικολλάς.</p>
+        <button class="btn primary big" id="openVinted">📤 Ανέβασμα στο Vinted</button>
+        <p class="muted">Ανοίγει η Κοινή χρήση με τις φωτογραφίες. Διάλεξε <b>Vinted</b>. Αν δεν εμφανίζεται, διάλεξε «Αποθήκευση εικόνων». Ο τίτλος και η περιγραφή αντιγράφονται αυτόματα, οπότε στο Vinted κάνεις μόνο Επικόλληση.</p>
+        <div id="afterShare" class="okmsg hidden">
+          Αποθηκεύτηκε στη Λίστα. Τίτλος και περιγραφή είναι αντιγραμμένα.
+          <div class="row" style="margin-top:8px">
+            <a class="btn" href="https://www.vinted.gr/items/new" target="_blank" rel="noopener">Άνοιγμα Vinted</a>
+            <button class="btn primary" id="newOne">+ Επόμενο αντικείμενο</button>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -235,16 +242,29 @@ async function listModels(){
 }
 
 /* ---------- photos ---------- */
-let shots = []; // {b64, thumb}
-$("pick").onclick = ()=>$("photos").click();
+let shots = []; // {file, b64, thumb}
+const MAXP = 3;
+$("pick").onclick = ()=>{ if(shots.length>=MAXP){ toast("Έχεις ήδη 3 φωτογραφίες"); return; } $("photos").click(); };
 $("photos").onchange = async e=>{
-  const files=[...e.target.files].slice(0,3);
-  shots=[];
-  for(const f of files){ try{ shots.push({b64: await shrink(f,1024,.82), thumb: await shrink(f,160,.7)}); }catch(err){ toast("Μια φωτογραφία δεν διαβάστηκε"); } }
-  $("thumbs").innerHTML = shots.map(s=>'<img src="data:image/jpeg;base64,'+s.thumb+'" alt="">').join("");
-  $("go").disabled = !shots.length;
+  const files=[...e.target.files];
+  for(const f of files){
+    if(shots.length>=MAXP) break;
+    try{ shots.push({file:f, b64: await shrink(f,1024,.82), thumb: await shrink(f,160,.7)}); }catch(err){ toast("Μια φωτογραφία δεν διαβάστηκε"); }
+  }
   e.target.value="";
+  renderShots();
 };
+function renderShots(){
+  $("thumbs").innerHTML = shots.map((s,i)=>'<div style="position:relative"><img src="data:image/jpeg;base64,'+s.thumb+'" alt=""><button data-rm="'+i+'" style="position:absolute;top:-6px;right:-6px;width:26px;height:26px;border-radius:50%;border:0;background:#16202a;color:#fff;font-size:15px;line-height:26px;padding:0">×</button></div>').join("");
+  $("thumbs").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{ shots.splice(+b.dataset.rm,1); renderShots(); });
+  const n=shots.length;
+  $("pick").textContent = n===0 ? "📷 Τράβηξε φωτογραφία (1/3)" : n<MAXP ? "📷 Τράβηξε κι άλλη ("+(n+1)+"/3)" : "✓ Έχεις 3 φωτογραφίες";
+  $("pick").disabled = n>=MAXP;
+  $("go").disabled = !n;
+}
+function newItem(){
+  shots=[]; cur=null; $("hint").value=""; $("cond").value=""; $("result").classList.add("hidden"); $("afterShare").classList.add("hidden"); renderShots(); window.scrollTo(0,0);
+}
 function shrink(file,max,q){
   return new Promise((res,rej)=>{
     const url=URL.createObjectURL(file); const img=new Image();
@@ -368,15 +388,25 @@ function esc(s){ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;"
 
 $("cTitle").onclick=()=>copy($("rTitle").value);
 $("cDesc").onclick=()=>copy($("rDesc").value);
-$("openVinted").onclick=async ()=>{
+$("openVinted").onclick=()=>{
   if(!cur) return;
   cur.title=$("rTitle").value; cur.desc=$("rDesc").value; cur.listPrice=parseFloat($("finalPrice").value)||cur.est[chosen];
   const items=store.get("items",[]); const i=items.findIndex(x=>x.id===cur.id);
   if(i>=0) items[i]=cur; else items.unshift(cur);
   store.set("items",items);
-  await copy(cur.title+"\n\n"+cur.desc);
-  window.open("https://www.vinted.gr/items/new","_blank");
+  const text=cur.title+"\n\n"+cur.desc+"\n\nΤιμή: "+euro(cur.listPrice);
+  // Both calls start inside the same tap (iOS needs that for share)
+  try{ navigator.clipboard && navigator.clipboard.writeText(text).catch(()=>{}); }catch(e){}
+  const files=shots.map((s,i)=>s.file && s.file.type ? s.file : new File([b64ToBlob(s.b64)],"foto"+(i+1)+".jpg",{type:"image/jpeg"}));
+  if(navigator.canShare && files.length && navigator.canShare({files})){
+    navigator.share({files, title:cur.title, text}).then(()=>$("afterShare").classList.remove("hidden")).catch(()=>$("afterShare").classList.remove("hidden"));
+  }else{
+    $("afterShare").classList.remove("hidden");
+    window.open("https://www.vinted.gr/items/new","_blank");
+  }
 };
+$("newOne").onclick=newItem;
+function b64ToBlob(b64){ const bin=atob(b64); const a=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) a[i]=bin.charCodeAt(i); return new Blob([a],{type:"image/jpeg"}); }
 
 /* ---------- history ---------- */
 function renderHist(){
