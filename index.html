@@ -102,6 +102,7 @@
     </div>
 
     <div id="result" class="hidden">
+      <button class="btn big" id="newTop" style="margin-bottom:12px">＋ Νέο αντικείμενο (καθαρή σελίδα)</button>
       <div class="card">
         <h2 id="rName"></h2>
         <div class="chips" id="rChips"></div>
@@ -194,6 +195,7 @@
     </div>
     <div class="card">
       <h2>Αντίγραφο ασφαλείας</h2>
+      <p class="muted">Έκδοση 7</p>
       <div class="row">
         <button class="btn" id="exp">Εξαγωγή λίστας</button>
         <button class="btn" id="impBtn">Εισαγωγή</button>
@@ -210,6 +212,7 @@ const store = {
   get(k, d){ try{ const v = localStorage.getItem(k); return v===null ? d : JSON.parse(v); }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ toast("Δεν χωράει άλλο στη μνήμη. Κάνε εξαγωγή και σβήσε παλιά."); return false; } }
 };
+const FALLBACKS = ["gemini-flash-lite-latest","gemini-2.5-flash","gemini-2.5-flash-lite"];
 const CATS = ["Γυναικεία ρούχα & παπούτσια","Ανδρικά ρούχα & παπούτσια","Παιδικά","Αθλητικά & φανέλες","Συλλεκτικά (κάρτες, χαρτάκια, νομίσματα κ.λπ.)","Βιβλία, ταινίες, μουσική, παιχνίδια","Ηλεκτρονικά","Σπίτι & διακόσμηση","Τσάντες & αξεσουάρ","Ομορφιά","Άλλο"];
 
 function toast(t){ const d=document.createElement("div"); d.className="toast"; d.textContent=t; document.body.appendChild(d); setTimeout(()=>d.remove(),2200); }
@@ -218,7 +221,11 @@ function round05(n){ return Math.max(1, Math.round(n*2)/2); }
 async function copy(t){ try{ await navigator.clipboard.writeText(t); toast("Αντιγράφηκε"); return true; }catch(e){ toast("Δεν έγινε αντιγραφή — κράτα πατημένο το κείμενο"); return false; } }
 
 /* ---------- tabs ---------- */
-document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  const onNew=!$("tab-new").classList.contains("hidden");
+  if(b.dataset.tab==="new" && onNew){ newItem(); toast("Νέο αντικείμενο"); return; }   // 2ο πάτημα στο «Νέο» = καθαρή σελίδα
+  showTab(b.dataset.tab);
+});
 function showTab(t){
   document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));
   ["new","hist","set"].forEach(x=>$("tab-"+x).classList.toggle("hidden",x!==t));
@@ -272,7 +279,7 @@ function renderShots(){
   $("go").disabled = !n;
 }
 function newItem(){
-  shots=[]; cur=null; $("hint").value=""; $("cond").value=""; $("result").classList.add("hidden"); $("afterShare").classList.add("hidden"); renderShots(); window.scrollTo(0,0);
+  shots=[]; cur=null; $("hint").value=""; $("cond").value=""; $("result").classList.add("hidden"); $("afterShare").classList.add("hidden"); $("err").classList.add("hidden"); $("cleanBox").classList.add("hidden"); renderShots(); window.scrollTo(0,0);
 }
 function shrink(file,max,q){
   return new Promise((res,rej)=>{
@@ -323,22 +330,35 @@ async function analyze(){
   try{
     const parts=[{text:buildPrompt($("hint").value.trim(),$("cond").value)}].concat(shots.map(s=>({inline_data:{mime_type:"image/jpeg",data:s.b64}})));
     const t0=Date.now();
-    const call=(fast)=>{
+    const call=(m,fast)=>{
       const gc={temperature:0.3,responseMimeType:"application/json"};
       if(fast) gc.thinkingConfig={thinkingBudget:0};   // χωρίς «σκέψη» = πολύ πιο γρήγορο
-      return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
+      return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,{
         method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},
         body:JSON.stringify({contents:[{role:"user",parts}],generationConfig:gc})});
     };
-    const fastOk=store.get("fastOk:"+model,true);
-    let r=await call(fastOk);
-    let j=await r.json().catch(()=>({}));
-    if(fastOk && r.status===400 && /think/i.test((j.error&&j.error.message)||"")){
-      store.set("fastOk:"+model,false); r=await call(false); j=await r.json().catch(()=>({}));
+    const tryModel=async(m)=>{
+      const fastOk=store.get("fastOk:"+m,true);
+      let r=await call(m,fastOk), j=await r.json().catch(()=>({}));
+      if(fastOk && r.status===400 && /think/i.test((j.error&&j.error.message)||"")){
+        store.set("fastOk:"+m,false); r=await call(m,false); j=await r.json().catch(()=>({}));
+      }
+      return {r,j};
+    };
+    // Αν η Google είναι φορτωμένη (503/500): ξαναδοκιμάζει και μετά πάει σε εφεδρικό δωρεάν μοντέλο
+    const chain=[model, model, ...FALLBACKS.filter(m=>m!==model)];
+    let r,j,used=model;
+    for(let k=0;k<chain.length;k++){
+      if(k>0){ go.innerHTML='<span class="spin"></span> Η Google είναι φορτωμένη, ξαναδοκιμάζω…'; await new Promise(z=>setTimeout(z,k===1?2000:500)); }
+      ({r,j}=await tryModel(chain[k])); used=chain[k];
+      if(r.ok) break;
+      const busy=r.status===503||r.status===500||r.status===429&&k<2||(r.status===404&&k>=2);
+      if(!busy) break;
     }
-    lastSecs=((Date.now()-t0)/1000).toFixed(1);
+    lastSecs=((Date.now()-t0)/1000).toFixed(1)+" δευτ."+(used!==model?" (εφεδρικό: "+used+")":"");
     if(!r.ok){
       const msg=(j.error&&j.error.message)||("HTTP "+r.status);
+      if(r.status===503||r.status===500) throw new Error("Η Google είναι πολύ φορτωμένη αυτή τη στιγμή. Ξαναπάτα «Πόσο κάνει;» σε 1 λεπτό.");
       if(r.status===429) throw new Error("Τελείωσε το δωρεάν όριο για τώρα. Δοκίμασε σε λίγο ή αύριο.");
       if(r.status===404) throw new Error("Το μοντέλο δεν βρέθηκε. Πάτα «Έλεγχος κλειδιού» στις Ρυθμίσεις. ("+msg+")");
       throw new Error(msg);
@@ -392,7 +412,7 @@ function showResult(d){
   $("rWarn").textContent=cur.warnings; $("rWarn").classList.toggle("hidden",!cur.warnings);
   $("pQuick").textContent=euro(cur.est.quick); $("pNormal").textContent=euro(cur.est.normal); $("pHigh").textContent=euro(cur.est.high);
   $("rWhy").textContent=(cur.why||"")+(cur.newPrice?` Καινούργιο κάνει περίπου ${euro(+cur.newPrice)}.`:"");
-  $("rCalib").textContent=calNote; $("rSecs").textContent=lastSecs?("Απάντηση σε "+lastSecs+" δευτ."):""; $("rCalib").classList.toggle("hidden",!calNote);
+  $("rCalib").textContent=calNote; $("rSecs").textContent=lastSecs?("Απάντηση σε "+lastSecs):""; $("rCalib").classList.toggle("hidden",!calNote);
   pickPrice("normal");
   $("rTitle").value=d.title||cur.name; $("rDesc").value=d.description||"";
   $("rCat").textContent=cur.vcat?("Κατηγορία στο Vinted: "+cur.vcat):"";
@@ -427,7 +447,7 @@ $("openVinted").onclick=()=>{
     window.open("https://www.vinted.gr/items/new","_blank");
   }
 };
-$("newOne").onclick=newItem;
+$("newOne").onclick=newItem; $("newTop").onclick=newItem;
 function b64ToBlob(b64){ const bin=atob(b64); const a=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) a[i]=bin.charCodeAt(i); return new Blob([a],{type:"image/jpeg"}); }
 
 /* ---------- history ---------- */
@@ -519,7 +539,8 @@ $("impBtn").onclick=()=>$("imp").click();
 $("imp").onchange=async e=>{ try{ const arr=JSON.parse(await e.target.files[0].text()); if(Array.isArray(arr)){ store.set("items",arr); toast("Έγινε εισαγωγή"); renderHist(); } }catch(err){ toast("Λάθος αρχείο"); } e.target.value=""; };
 
 refreshKeyWarn();
-if("serviceWorker" in navigator && location.protocol==="https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
+if("serviceWorker" in navigator && location.protocol==="https:") navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>r.update()).catch(()=>{});
+if("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("controllerchange",()=>{ if(!window.__reloaded){ window.__reloaded=1; location.reload(); } });
 </script>
 </body>
 </html>
