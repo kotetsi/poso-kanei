@@ -137,9 +137,9 @@
         </div>
         <div style="height:8px"></div>
         <button class="btn primary big" id="openVinted">📤 Ανέβασμα στο Vinted</button>
-        <p class="muted">Ανοίγει η Κοινή χρήση με τις φωτογραφίες. Διάλεξε <b>Vinted</b>. Αν δεν εμφανίζεται, διάλεξε «Αποθήκευση εικόνων». Ο τίτλος και η περιγραφή αντιγράφονται αυτόματα, οπότε στο Vinted κάνεις μόνο Επικόλληση.</p>
+        <p class="muted"><b>1.</b> Στο μενού που ανοίγει πάτα <b>«Αποθήκευση εικόνων»</b>. Οι φωτογραφίες μπαίνουν στη Συλλογή σου και ο τίτλος με την περιγραφή αντιγράφονται.<br><b>2.</b> Πάτα «Άνοιγμα Vinted» → «Πούλησε» → <b>«Πρόσθεσε φωτογραφίες» και διάλεξε τις 3 τελευταίες από τη Συλλογή</b> (όχι νέα λήψη). Μετά κάνε Επικόλληση στην περιγραφή.</p>
         <div id="afterShare" class="okmsg hidden">
-          Αποθηκεύτηκε στη Λίστα. Τίτλος και περιγραφή είναι αντιγραμμένα.
+          Αποθηκεύτηκε στη Λίστα. Στο Vinted διάλεξε τις φωτογραφίες από τη Συλλογή και κάνε Επικόλληση το κείμενο.
           <div class="row" style="margin-top:8px">
             <a class="btn" href="https://www.vinted.gr/items/new" target="_blank" rel="noopener">Άνοιγμα Vinted</a>
             <button class="btn primary" id="newOne">+ Επόμενο αντικείμενο</button>
@@ -410,7 +410,7 @@ $("openVinted").onclick=()=>{
   try{ navigator.clipboard && navigator.clipboard.writeText(text).catch(()=>{}); }catch(e){}
   const files=shots.map((s,i)=>s.file && s.file.type ? s.file : new File([b64ToBlob(s.b64)],"foto"+(i+1)+".jpg",{type:"image/jpeg"}));
   if(navigator.canShare && files.length && navigator.canShare({files})){
-    navigator.share({files, title:cur.title, text}).then(()=>$("afterShare").classList.remove("hidden")).catch(()=>$("afterShare").classList.remove("hidden"));
+    navigator.share({files}).then(()=>$("afterShare").classList.remove("hidden")).catch(()=>$("afterShare").classList.remove("hidden"));
   }else{
     $("afterShare").classList.remove("hidden");
     window.open("https://www.vinted.gr/items/new","_blank");
