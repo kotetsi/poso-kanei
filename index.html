@@ -112,6 +112,7 @@
           <div class="price" data-k="high"><span>Φιλόδοξη</span><b id="pHigh"></b></div>
         </div>
         <p class="muted" id="rWhy" style="margin-top:10px"></p>
+        <p class="muted" id="rSecs" style="margin:0"></p>
         <div id="rCalib" class="okmsg hidden"></div>
         <p class="muted" style="margin:12px 0 6px">Έλεγξε πριν βάλεις τιμή:</p>
         <div class="row">
@@ -249,7 +250,7 @@ $("photos").onchange = async e=>{
   const files=[...e.target.files];
   for(const f of files){
     if(shots.length>=MAXP) break;
-    try{ shots.push({file:f, b64: await shrink(f,1024,.82), thumb: await shrink(f,160,.7)}); }catch(err){ toast("Μια φωτογραφία δεν διαβάστηκε"); }
+    try{ shots.push({file:f, b64: await shrink(f,800,.78), thumb: await shrink(f,160,.7)}); }catch(err){ toast("Μια φωτογραφία δεν διαβάστηκε"); }
   }
   e.target.value="";
   renderShots();
@@ -312,11 +313,21 @@ async function analyze(){
   const go=$("go"); go.disabled=true; go.innerHTML='<span class="spin"></span> Κοιτάζω…'; $("err").classList.add("hidden");
   try{
     const parts=[{text:buildPrompt($("hint").value.trim(),$("cond").value)}].concat(shots.map(s=>({inline_data:{mime_type:"image/jpeg",data:s.b64}})));
-    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
-      method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},
-      body:JSON.stringify({contents:[{role:"user",parts}],generationConfig:{temperature:0.3,responseMimeType:"application/json"}})
-    });
-    const j=await r.json().catch(()=>({}));
+    const t0=Date.now();
+    const call=(fast)=>{
+      const gc={temperature:0.3,responseMimeType:"application/json"};
+      if(fast) gc.thinkingConfig={thinkingBudget:0};   // χωρίς «σκέψη» = πολύ πιο γρήγορο
+      return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
+        method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},
+        body:JSON.stringify({contents:[{role:"user",parts}],generationConfig:gc})});
+    };
+    const fastOk=store.get("fastOk:"+model,true);
+    let r=await call(fastOk);
+    let j=await r.json().catch(()=>({}));
+    if(fastOk && r.status===400 && /think/i.test((j.error&&j.error.message)||"")){
+      store.set("fastOk:"+model,false); r=await call(false); j=await r.json().catch(()=>({}));
+    }
+    lastSecs=((Date.now()-t0)/1000).toFixed(1);
     if(!r.ok){
       const msg=(j.error&&j.error.message)||("HTTP "+r.status);
       if(r.status===429) throw new Error("Τελείωσε το δωρεάν όριο για τώρα. Δοκίμασε σε λίγο ή αύριο.");
@@ -351,7 +362,7 @@ function calibration(){
 }
 
 /* ---------- result ---------- */
-let cur=null, chosen="normal";
+let cur=null, chosen="normal", lastSecs="";
 function showResult(d){
   const cat = CATS.includes(d.category) ? d.category : "Άλλο";
   let q=+d.price_quick||0, n=+d.price_normal||0, h=+d.price_high||0;
@@ -372,7 +383,7 @@ function showResult(d){
   $("rWarn").textContent=cur.warnings; $("rWarn").classList.toggle("hidden",!cur.warnings);
   $("pQuick").textContent=euro(cur.est.quick); $("pNormal").textContent=euro(cur.est.normal); $("pHigh").textContent=euro(cur.est.high);
   $("rWhy").textContent=(cur.why||"")+(cur.newPrice?` Καινούργιο κάνει περίπου ${euro(+cur.newPrice)}.`:"");
-  $("rCalib").textContent=calNote; $("rCalib").classList.toggle("hidden",!calNote);
+  $("rCalib").textContent=calNote; $("rSecs").textContent=lastSecs?("Απάντηση σε "+lastSecs+" δευτ."):""; $("rCalib").classList.toggle("hidden",!calNote);
   pickPrice("normal");
   $("rTitle").value=d.title||cur.name; $("rDesc").value=d.description||"";
   $("rCat").textContent=cur.vcat?("Κατηγορία στο Vinted: "+cur.vcat):"";
