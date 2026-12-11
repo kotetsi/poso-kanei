@@ -195,7 +195,7 @@
     </div>
     <div class="card">
       <h2>Αντίγραφο ασφαλείας</h2>
-      <p class="muted">Έκδοση 7</p>
+      <p class="muted">Έκδοση 8</p>
       <div class="row">
         <button class="btn" id="exp">Εξαγωγή λίστας</button>
         <button class="btn" id="impBtn">Εισαγωγή</button>
@@ -265,7 +265,7 @@ $("photos").onchange = async e=>{
   const files=[...e.target.files];
   for(const f of files){
     if(shots.length>=MAXP) break;
-    try{ shots.push({file:f, b64: await shrink(f,800,.78), thumb: await shrink(f,160,.7)}); }catch(err){ toast("Μια φωτογραφία δεν διαβάστηκε"); }
+    try{ const s={file:f, b64: await shrink(f,800,.78), thumb: await shrink(f,160,.7)}; shots.push(s); queueClean(s); }catch(err){ toast("Μια φωτογραφία δεν διαβάστηκε"); }
   }
   e.target.value="";
   renderShots();
@@ -279,7 +279,7 @@ function renderShots(){
   $("go").disabled = !n;
 }
 function newItem(){
-  shots=[]; cur=null; $("hint").value=""; $("cond").value=""; $("result").classList.add("hidden"); $("afterShare").classList.add("hidden"); $("err").classList.add("hidden"); $("cleanBox").classList.add("hidden"); renderShots(); window.scrollTo(0,0);
+  shots=[]; cur=null; $("hint").value=""; $("cond").value=""; $("result").classList.add("hidden"); $("afterShare").classList.add("hidden"); $("err").classList.add("hidden"); $("cleanBox").classList.add("hidden"); bgQueue=Promise.resolve(); renderShots(); window.scrollTo(0,0);
 }
 function shrink(file,max,q){
   return new Promise((res,rej)=>{
@@ -326,9 +326,14 @@ async function analyze(){
   const {key,model}=settings();
   if(!key){ showTab("set"); toast("Βάλε πρώτα το κλειδί"); return; }
   const go=$("go"); go.disabled=true; go.innerHTML='<span class="spin"></span> Κοιτάζω…'; $("err").classList.add("hidden");
-  if($("clean").checked) startCleaning(); else { shots.forEach(s=>{s.clean=null;}); $("cleanBox").classList.add("hidden"); }
   try{
-    const parts=[{text:buildPrompt($("hint").value.trim(),$("cond").value)}].concat(shots.map(s=>({inline_data:{mime_type:"image/jpeg",data:s.b64}})));
+    if($("clean").checked){
+      go.innerHTML='<span class="spin"></span> 1/2 Καθαρίζω το φόντο…';
+      await waitCleaning(n=>go.innerHTML='<span class="spin"></span> 1/2 Καθαρίζω το φόντο… '+n+'/'+shots.length);
+      go.innerHTML='<span class="spin"></span> 2/2 Γράφω περιγραφή και τιμή…';
+    }else shots.forEach(s=>s.clean=null);
+    // Η περιγραφή γίνεται από την καθαρή φωτογραφία (αν υπάρχει)
+    const parts=[{text:buildPrompt($("hint").value.trim(),$("cond").value)}].concat(shots.map(s=>({inline_data:{mime_type:"image/jpeg",data:(s.clean&&s.cleanB64)||s.b64}})));
     const t0=Date.now();
     const call=(m,fast)=>{
       const gc={temperature:0.3,responseMimeType:"application/json"};
@@ -419,6 +424,7 @@ function showResult(d){
   $("lVinted").href="https://www.vinted.gr/catalog?search_text="+encodeURIComponent(cur.search_gr)+"&order=relevance";
   $("lEbay").href="https://www.ebay.com/sch/i.html?_nkw="+encodeURIComponent(cur.search_en)+"&LH_Sold=1&LH_Complete=1";
   $("lSkroutz").href="https://www.skroutz.gr/search?keyphrase="+encodeURIComponent(cur.search_gr);
+  showCleanThumbs();
   $("result").classList.remove("hidden");
   $("result").scrollIntoView({behavior:"smooth"});
 }
@@ -480,33 +486,39 @@ function renderHist(){
 function updItem(id,patch){ const items=store.get("items",[]); const it=items.find(x=>x.id===id); if(it){ Object.assign(it,patch); store.set("items",items); } renderHist(); }
 
 /* ---------- background removal (runs on the phone, no AI service) ---------- */
-let bgLib=null, cleaning=false;
+let bgLib=null, cleaning=false, bgQueue=Promise.resolve();
 $("clean").checked = store.get("clean", true);
-$("clean").onchange = ()=>store.set("clean",$("clean").checked);
-async function startCleaning(){
+$("clean").onchange = ()=>{ store.set("clean",$("clean").checked); if($("clean").checked) shots.forEach(queueClean); };
+// Ξεκινά να καθαρίζει μόλις τραβήξεις τη φωτογραφία, μία μία, στο παρασκήνιο
+function queueClean(s){
+  if(s.cleanP || !$("clean").checked) return;
+  s.cleanP = bgQueue = bgQueue.then(async ()=>{
+    try{
+      if(!bgLib) bgLib = await import("./bgremove.js");
+      const src = s.file && s.file.type ? s.file : b64ToBlob(s.b64);
+      const cut = await bgLib.removeBackground(src, { publicPath: new URL("bg/", location.href).href, model:"small", output:{format:"image/png"} });
+      s.clean = await onWhite(cut);
+      s.cleanB64 = await blobToB64Small(s.clean, 800);
+    }catch(e){ s.clean=null; s.cleanErr = e.message||String(e); }
+  });
+}
+async function waitCleaning(onStep){
   cleaning=true;
-  $("cleanBox").classList.remove("hidden");
-  $("cleanThumbs").innerHTML="";
-  const msg=t=>$("cleanMsg").textContent=t;
-  try{
-    msg("Καθαρίζω το φόντο… (την πρώτη φορά αργεί λίγο)");
-    if(!bgLib) bgLib = await import("./bgremove.js");
-    let done=0;
-    for(const s of shots){
-      if(!s.clean){
-        const src = s.file && s.file.type ? s.file : b64ToBlob(s.b64);
-        const cut = await bgLib.removeBackground(src, { publicPath: new URL("bg/", location.href).href, model:"small", output:{format:"image/png"} });
-        s.clean = await onWhite(cut);
-      }
-      done++; msg("Καθάρισμα φόντου: "+done+"/"+shots.length);
-    }
-    $("cleanThumbs").innerHTML = shots.map((s,i)=>'<div style="position:relative"><img src="'+URL.createObjectURL(s.clean)+'" alt=""><button data-orig="'+i+'" style="position:absolute;bottom:-6px;right:-6px;border-radius:8px;border:0;background:#16202a;color:#fff;font-size:11px;padding:3px 6px">αρχική</button></div>').join("");
-    $("cleanThumbs").querySelectorAll("[data-orig]").forEach(b=>b.onclick=()=>{ shots[+b.dataset.orig].clean=null; b.parentElement.style.opacity=.35; b.textContent="αρχική ✓"; });
-    msg("Έτοιμες με λευκό φόντο. Πάτα «αρχική» σε όποια θέλεις χωρίς καθάρισμα.");
-  }catch(e){
-    shots.forEach(s=>s.clean=null);
-    msg("Δεν έγινε το καθάρισμα ("+(e.message||e)+"). Θα ανέβουν οι αρχικές φωτογραφίες.");
-  }finally{ cleaning=false; }
+  try{ let n=0; for(const s of shots){ queueClean(s); await s.cleanP; onStep(++n); } } finally{ cleaning=false; }
+}
+function showCleanThumbs(){
+  const ok=shots.some(s=>s.clean);
+  $("cleanBox").classList.toggle("hidden", !$("clean").checked);
+  if(!ok){ $("cleanMsg").textContent = $("clean").checked ? "Δεν έγινε το καθάρισμα ("+(shots[0]&&shots[0].cleanErr||"άγνωστο")+"). Ανεβαίνουν οι αρχικές." : ""; $("cleanThumbs").innerHTML=""; return; }
+  $("cleanThumbs").innerHTML = shots.map((s,i)=>s.clean?'<div style="position:relative"><img src="'+URL.createObjectURL(s.clean)+'" alt=""><button data-orig="'+i+'" style="position:absolute;bottom:-6px;right:-6px;border-radius:8px;border:0;background:#16202a;color:#fff;font-size:11px;padding:3px 6px">αρχική</button></div>':'').join("");
+  $("cleanThumbs").querySelectorAll("[data-orig]").forEach(b=>b.onclick=()=>{ shots[+b.dataset.orig].clean=null; b.parentElement.style.opacity=.35; b.textContent="αρχική ✓"; });
+  $("cleanMsg").textContent="Αυτές ανεβαίνουν στο Vinted. Πάτα «αρχική» σε όποια θέλεις χωρίς καθάρισμα.";
+}
+function blobToB64Small(blob,max){
+  return new Promise((res,rej)=>{ const u=URL.createObjectURL(blob); const im=new Image();
+    im.onload=()=>{ const s=Math.min(1,max/Math.max(im.width,im.height)); const c=document.createElement("canvas"); c.width=Math.round(im.width*s); c.height=Math.round(im.height*s);
+      c.getContext("2d").drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(u); res(c.toDataURL("image/jpeg",.8).split(",")[1]); };
+    im.onerror=()=>{ URL.revokeObjectURL(u); rej(new Error("img")); }; im.src=u; });
 }
 function onWhite(pngBlob){
   return new Promise((res,rej)=>{
