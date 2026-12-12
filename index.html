@@ -134,6 +134,7 @@
         <div id="cleanBox" class="hidden">
           <p class="muted" id="cleanMsg" style="margin:0 0 6px"></p>
           <div class="thumbs" id="cleanThumbs" style="margin-top:0"></div>
+          <style>#cleanThumbs img{width:120px;height:120px;-webkit-touch-callout:default}</style>
         </div>
         <label for="rTitle">Τίτλος</label>
         <input type="text" id="rTitle" maxlength="100">
@@ -145,12 +146,14 @@
           <button class="btn" id="cDesc">Αντιγραφή περιγραφής</button>
         </div>
         <div style="height:8px"></div>
-        <button class="btn primary big" id="openVinted">📤 Ανέβασμα στο Vinted</button>
-        <p class="muted"><b>1.</b> Στο μενού που ανοίγει πάτα <b>«Αποθήκευση εικόνων»</b>. Οι φωτογραφίες μπαίνουν στη Συλλογή σου και ο τίτλος με την περιγραφή αντιγράφονται.<br><b>2.</b> Πάτα «Άνοιγμα Vinted» → «Πούλησε» → <b>«Πρόσθεσε φωτογραφίες» και διάλεξε τις 3 τελευταίες από τη Συλλογή</b> (όχι νέα λήψη). Μετά κάνε Επικόλληση στην περιγραφή.</p>
+        <p style="margin:14px 0 6px;font-weight:600">Ανέβασμα στο Vinted σε 2 βήματα</p>
+        <button class="btn primary big" id="openVinted">① 💾 Αποθήκευση φωτογραφιών στη Συλλογή</button>
+        <div style="height:8px"></div>
+        <a class="btn big" id="goVinted" href="https://www.vinted.gr/items/new" target="_blank" rel="noopener">② Άνοιγμα Vinted</a>
+        <p class="muted">Στο Vinted: «Πούλησε» → «Πρόσθεσε φωτογραφίες» → διάλεξε τις τελευταίες από τη Συλλογή (όχι νέα λήψη). Στην περιγραφή κάνε <b>Επικόλληση</b>, ο τίτλος και η περιγραφή είναι ήδη αντιγραμμένα.</p>
         <div id="afterShare" class="okmsg hidden">
-          Αποθηκεύτηκε στη Λίστα. Στο Vinted διάλεξε τις φωτογραφίες από τη Συλλογή και κάνε Επικόλληση το κείμενο.
+          ✓ Αποθηκεύτηκε και στη Λίστα σου. Τώρα πάτα «② Άνοιγμα Vinted».
           <div class="row" style="margin-top:8px">
-            <a class="btn" href="https://www.vinted.gr/items/new" target="_blank" rel="noopener">Άνοιγμα Vinted</a>
             <button class="btn primary" id="newOne">+ Επόμενο αντικείμενο</button>
           </div>
         </div>
@@ -195,7 +198,7 @@
     </div>
     <div class="card">
       <h2>Αντίγραφο ασφαλείας</h2>
-      <p class="muted">Έκδοση 8</p>
+      <p class="muted">Έκδοση 9</p>
       <div class="row">
         <button class="btn" id="exp">Εξαγωγή λίστας</button>
         <button class="btn" id="impBtn">Εισαγωγή</button>
@@ -204,6 +207,19 @@
     </div>
   </section>
 </main>
+<div id="saveModal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:30;display:flex;align-items:flex-end;justify-content:center">
+  <div style="background:#fff;border-radius:18px 18px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));max-width:640px;width:100%">
+    <h2 style="font-size:18px">Πώς αποθηκεύεις τις φωτογραφίες</h2>
+    <p>Θα ανοίξει το μενού του iPhone.</p>
+    <p class="note" style="font-size:15px">⚠️ Στην <b>πάνω σειρά</b> είναι οι φίλοι σου και εφαρμογές μηνυμάτων. <b>Μην τα πατήσεις.</b></p>
+    <p style="font-size:15px">Σύρε το μενού προς τα πάνω και πάτα <b>«Αποθήκευση εικόνων»</b> (ή «Αποθήκευση εικόνας»).</p>
+    <div class="row">
+      <button class="btn" id="smCancel">Άκυρο</button>
+      <button class="btn primary" id="smGo">Εντάξει, άνοιξε το μενού</button>
+    </div>
+    <p class="muted" style="margin-top:12px">Εναλλακτικά: κράτα πατημένη κάθε καθαρή φωτογραφία στο βήμα 3 και πάτα «Αποθήκευση στις Φωτογραφίες».</p>
+  </div>
+</div>
 
 <script>
 "use strict";
@@ -434,25 +450,41 @@ function esc(s){ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;"
 
 $("cTitle").onclick=()=>copy($("rTitle").value);
 $("cDesc").onclick=()=>copy($("rDesc").value);
-$("openVinted").onclick=()=>{
-  if(!cur) return;
+function saveCurrent(){
   cur.title=$("rTitle").value; cur.desc=$("rDesc").value; cur.listPrice=parseFloat($("finalPrice").value)||cur.est[chosen];
   const items=store.get("items",[]); const i=items.findIndex(x=>x.id===cur.id);
   if(i>=0) items[i]=cur; else items.unshift(cur);
   store.set("items",items);
-  const text=cur.title+"\n\n"+cur.desc+"\n\nΤιμή: "+euro(cur.listPrice);
-  // Both calls start inside the same tap (iOS needs that for share)
-  try{ navigator.clipboard && navigator.clipboard.writeText(text).catch(()=>{}); }catch(e){}
-  if(cleaning){ toast("Περίμενε λίγο, καθαρίζω ακόμα το φόντο…"); return; }
-  const files=shots.map((s,i)=> s.clean ? new File([s.clean],"foto"+(i+1)+".jpg",{type:"image/jpeg"})
+  return cur.title+"\n\n"+cur.desc+"\n\nΤιμή: "+euro(cur.listPrice);
+}
+function currentFiles(){
+  return shots.map((s,i)=> s.clean ? new File([s.clean],"foto"+(i+1)+".jpg",{type:"image/jpeg"})
     : (s.file && s.file.type ? s.file : new File([b64ToBlob(s.b64)],"foto"+(i+1)+".jpg",{type:"image/jpeg"})));
+}
+$("openVinted").onclick=()=>{
+  if(!cur) return;
+  if(cleaning){ toast("Περίμενε λίγο, καθαρίζω ακόμα το φόντο…"); return; }
+  const text=saveCurrent();
+  try{ navigator.clipboard && navigator.clipboard.writeText(text).catch(()=>{}); }catch(e){}
+  const files=currentFiles();
   if(navigator.canShare && files.length && navigator.canShare({files})){
-    navigator.share({files}).then(()=>$("afterShare").classList.remove("hidden")).catch(()=>$("afterShare").classList.remove("hidden"));
+    if(store.get("seenSaveTip",0)>=3){ doShare(files); return; }   // μετά από 3 φορές δεν ξαναδείχνει οδηγίες
+    $("saveModal").classList.remove("hidden");
   }else{
     $("afterShare").classList.remove("hidden");
-    window.open("https://www.vinted.gr/items/new","_blank");
+    toast("Κράτα πατημένη τη φωτογραφία → Αποθήκευση στις Φωτογραφίες");
   }
 };
+function doShare(files){
+  navigator.share({files}).catch(()=>{}).finally(()=>$("afterShare").classList.remove("hidden"));
+}
+$("smCancel").onclick=()=>$("saveModal").classList.add("hidden");
+$("smGo").onclick=()=>{
+  $("saveModal").classList.add("hidden");
+  store.set("seenSaveTip",store.get("seenSaveTip",0)+1);
+  doShare(currentFiles());   // μέσα στο ίδιο πάτημα, όπως θέλει το iPhone
+};
+$("goVinted").onclick=()=>{ if(cur){ const t=saveCurrent(); try{ navigator.clipboard.writeText(t).catch(()=>{}); }catch(e){} } };
 $("newOne").onclick=newItem; $("newTop").onclick=newItem;
 function b64ToBlob(b64){ const bin=atob(b64); const a=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) a[i]=bin.charCodeAt(i); return new Blob([a],{type:"image/jpeg"}); }
 
