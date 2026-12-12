@@ -50,6 +50,12 @@
   .tag.sold{background:#ecfdf3;color:var(--ok)}
   .spin{width:20px;height:20px;border:3px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:s 1s linear infinite}
   @keyframes s{to{transform:rotate(360deg)}}
+  .seg{display:flex;background:#e9ecef;border-radius:12px;padding:4px;margin-bottom:12px}
+  .seg button{flex:1;border:0;background:transparent;font:inherit;font-weight:600;padding:10px;border-radius:9px;color:var(--muted)}
+  .seg button.on{background:#fff;color:var(--acc);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  .sizes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .sizes label{margin:0;text-align:center}
+  .sizes input{text-align:center}
   .hidden{display:none!important}
   .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#16202a;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:20}
   table{width:100%;border-collapse:collapse;font-size:14px}
@@ -75,6 +81,10 @@
       <p class="muted">Χρειάζεται ένα δωρεάν κλειδί Gemini. Πήγαινε στις Ρυθμίσεις (⚙︎).</p>
     </div>
 
+    <div class="seg" id="modeSeg">
+      <button data-mode="vinted">🏷 Vinted</button>
+      <button data-mode="sa">⚽ Sport Arena</button>
+    </div>
     <div class="card">
       <h2>1. Φωτογραφίες</h2>
       <p class="muted">Τράβα έως 3, μία μία. Καλό είναι η μία να δείχνει την ετικέτα ή τον αριθμό, αν υπάρχει.</p>
@@ -83,6 +93,15 @@
       <div class="thumbs" id="thumbs"></div>
       <label for="hint">Τι ξέρεις γι' αυτό; (προαιρετικό)</label>
       <input type="text" id="hint" placeholder="π.χ. φανέλα 2004, φορεμένη 2 φορές, έχει λεκέ">
+      <div id="saPre" class="hidden">
+        <label for="saMfr">Κατασκευαστής / προμηθευτής</label>
+        <select id="saMfr">
+          <option>SPORTARENA</option><option>ADIDAS</option><option>PUMA</option><option>NIKE</option><option>KAPPA</option>
+          <option>MACRON</option><option>FOREVER COLLECTIBLES</option><option>REDSTORE</option><option value="__other">Άλλος…</option>
+        </select>
+        <input type="text" id="saMfrOther" class="hidden" placeholder="Γράψε τον κατασκευαστή όπως είναι στο admin" style="margin-top:6px">
+      </div>
+      <div id="condWrap">
       <label for="cond">Κατάσταση</label>
       <select id="cond">
         <option value="">Άφησέ το να το κρίνει</option>
@@ -92,6 +111,7 @@
         <option>Καλή</option>
         <option>Ικανοποιητική</option>
       </select>
+      </div>
       <label style="display:flex;gap:10px;align-items:center;font-size:15px;color:var(--ink);margin-top:14px">
         <input type="checkbox" id="clean" style="width:22px;height:22px"> ✨ Καθάρισμα φόντου (λευκό φόντο)
       </label>
@@ -162,6 +182,53 @@
         </div>
       </div>
     </div>
+    <div id="resultSA" class="hidden">
+      <button class="btn big" id="saNewTop" style="margin-bottom:12px">＋ Νέο προϊόν (καθαρή σελίδα)</button>
+      <div class="card">
+        <h2 id="saName"></h2>
+        <div class="chips" id="saChips"></div>
+        <div id="saWarn" class="note hidden"></div>
+        <div class="thumbs" id="saThumbs"></div>
+        <p class="muted" id="saThumbMsg" style="margin:6px 0 0"></p>
+      </div>
+      <div class="card">
+        <h2>2. Κείμενα & κατηγορία</h2>
+        <label for="saTitleGr">Τίτλος (ελληνικά)</label>
+        <input type="text" id="saTitleGr">
+        <label for="saTitleEn">Title (English)</label>
+        <input type="text" id="saTitleEn">
+        <label for="saDescGr">Περιγραφή (ελληνικά)</label>
+        <textarea id="saDescGr" style="min-height:100px"></textarea>
+        <label for="saDescEn">Description (English)</label>
+        <textarea id="saDescEn" style="min-height:100px"></textarea>
+        <label for="saCat">Κατηγορία στο Sport Arena</label>
+        <input type="text" id="saCat" placeholder="π.χ. Ιταλική Σέριε Α > Ρόμα">
+        <p class="muted" style="margin:4px 0 0">Γράψε τη διαδρομή όπως είναι στο admin. Αν η ομάδα δεν υπάρχει, το script το αναφέρει και δεν ανεβάζει το προϊόν.</p>
+      </div>
+      <div class="card">
+        <h2>3. Τιμή & απόθεμα</h2>
+        <label for="saModel">Κωδικός μοντέλου (model)</label>
+        <input type="text" id="saModel" placeholder="π.χ. ROMA-HOOD-RED">
+        <label for="saPrice">Τιμή πώλησης με ΦΠΑ (€)</label>
+        <input type="number" id="saPrice" inputmode="decimal" step="0.01">
+        <p class="muted" id="saPriceHint" style="margin:4px 0 0"></p>
+        <label for="saSpecial">Ειδική τιμή / έκπτωση (€, προαιρετικό)</label>
+        <input type="number" id="saSpecial" inputmode="decimal" step="0.01">
+        <label for="saAvail">Διαθεσιμότητα όταν τελειώσει το απόθεμα</label>
+        <select id="saAvail">
+          <option>Άμεσα διαθέσιμο</option>
+          <option>Παράδοση σε 3-4 εργάσιμες</option>
+          <option>10-12 ημέρες</option>
+        </select>
+        <label>Ποσότητες ανά μέγεθος (όσα μένουν κενά = 0)</label>
+        <div class="sizes" id="saSizes"></div>
+        <label for="saQty">Ή ποσότητα χωρίς μεγέθη (για κασκόλ, κούπες κ.λπ.)</label>
+        <input type="number" id="saQty" inputmode="numeric" min="0" step="1">
+      </div>
+      <button class="btn primary big" id="saSend">📤 Αποστολή στο Sport Arena (ανενεργό)</button>
+      <div id="saMsg" class="hidden" style="margin-top:10px"></div>
+      <p class="muted">Το προϊόν μπαίνει στη λίστα αναμονής. Το script στο laptop το ανεβάζει <b>ανενεργό</b> στο admin για να το ελέγξεις και να το ενεργοποιήσεις εσύ.</p>
+    </div>
   </section>
 
   <!-- ΛΙΣΤΑ -->
@@ -200,8 +267,22 @@
       <p class="muted">Μην πας σε πληρωμένο πλάνο (billing) στο Google AI Studio. Έτσι δεν χρεώνεσαι ποτέ. Αν τελειώσει το δωρεάν όριο της ημέρας, απλώς περιμένεις ως την επόμενη μέρα.</p>
     </div>
     <div class="card">
+      <h2>Σύνδεση με Sport Arena</h2>
+      <p class="muted">Τα προϊόντα πάνε στο ιδιωτικό σου GitHub <b>kotetsi/sportarena-inbox</b> και από εκεί τα ανεβάζει το script του laptop. Χρειάζεται ένα κλειδί GitHub (fine-grained token) με δικαίωμα <b>Contents: Read and write</b> μόνο σε αυτό το repository.</p>
+      <label for="ghToken">GitHub token</label>
+      <input type="text" id="ghToken" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" style="-webkit-text-security:disc" placeholder="github_pat_…">
+      <label for="ghRepo">Repository</label>
+      <input type="text" id="ghRepo" placeholder="kotetsi/sportarena-inbox" autocapitalize="off">
+      <div style="height:10px"></div>
+      <div class="row">
+        <button class="btn primary" id="ghSave">Αποθήκευση</button>
+        <button class="btn" id="ghTest">Έλεγχος</button>
+      </div>
+      <div id="ghMsg" class="hidden"></div>
+    </div>
+    <div class="card">
       <h2>Αντίγραφο ασφαλείας</h2>
-      <p class="muted">Έκδοση 11</p>
+      <p class="muted">Έκδοση 12</p>
       <div class="row">
         <button class="btn" id="exp">Εξαγωγή λίστας</button>
         <button class="btn" id="impBtn">Εισαγωγή</button>
@@ -298,7 +379,7 @@ function renderShots(){
   $("go").disabled = !n;
 }
 function newItem(){
-  shots=[]; cur=null; $("hint").value=""; $("cond").value=""; $("result").classList.add("hidden"); $("afterShare").classList.add("hidden"); $("err").classList.add("hidden"); $("cleanBox").classList.add("hidden"); bgQueue=Promise.resolve(); renderShots(); window.scrollTo(0,0);
+  shots=[]; cur=null; $("hint").value=""; $("cond").value=""; $("result").classList.add("hidden"); $("afterShare").classList.add("hidden"); $("err").classList.add("hidden"); $("cleanBox").classList.add("hidden"); $("resultSA").classList.add("hidden"); saCur=null; const sb=$("saSend"); sb.disabled=false; sb.textContent="📤 Αποστολή στο Sport Arena (ανενεργό)"; bgQueue=Promise.resolve(); renderShots(); window.scrollTo(0,0);
 }
 function shrink(file,max,q){
   return new Promise((res,rej)=>{
@@ -352,7 +433,7 @@ async function analyze(){
       go.innerHTML='<span class="spin"></span> 2/2 Γράφω περιγραφή και τιμή…';
     }else shots.forEach(s=>s.clean=null);
     // Η περιγραφή γίνεται από την καθαρή φωτογραφία (αν υπάρχει)
-    const parts=[{text:buildPrompt($("hint").value.trim(),$("cond").value)}].concat(shots.map(s=>({inline_data:{mime_type:"image/jpeg",data:(s.clean&&s.cleanB64)||s.b64}})));
+    const parts=[{text: mode==="sa" ? buildPromptSA($("hint").value.trim(), saMfr()) : buildPrompt($("hint").value.trim(),$("cond").value)}].concat(shots.map(s=>({inline_data:{mime_type:"image/jpeg",data:(s.clean&&s.cleanB64)||s.b64}})));
     const t0=Date.now();
     const call=(m,fast)=>{
       const gc={temperature:0.3,responseMimeType:"application/json"};
@@ -390,7 +471,7 @@ async function analyze(){
     const txt=((j.candidates||[])[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||"").join("");
     const data=parseJSON(txt);
     if(!data) throw new Error("Δεν κατάλαβα την απάντηση. Ξαναδοκίμασε.");
-    showResult(data);
+    if(mode==="sa") showResultSA(data); else showResult(data);
   }catch(e){ $("err").textContent=e.message||String(e); $("err").classList.remove("hidden"); }
   finally{ go.disabled=!shots.length; go.textContent="Πόσο κάνει;"; }
 }
@@ -588,6 +669,139 @@ function onWhite(pngBlob){
     img.src=url;
   });
 }
+
+
+/* ================= SPORT ARENA ================= */
+const SA_SIZES=["XS","S","M","L","XL","XXL","XXXL","4XL"];
+const SA_LEAGUES=["Ελληνική Σούπερ Λιγκ","Αγγλική Πρέμιερ Λιγκ","Αγγλική Τσάμπιονσιπ","Ιταλική Σέριε Α","Ισπανική Πριμέρα Ντιβισιόν","ΜΠΟΥΝΤΕΣΛΙΓΚΑ","Γαλλική Λιγκ 1","Πορτογαλικό πρωτάθλημα","Σκωτσέζικη Πρέμιερσιπ","Άλλα πρωταθλήματα","Εθνικές ομάδες"];
+let mode=store.get("mode","vinted"), saCur=null;
+$("saSizes").innerHTML=SA_SIZES.map(s=>'<label>'+s+'<input type="number" min="0" step="1" inputmode="numeric" data-size="'+s+'"></label>').join("");
+function setMode(m){
+  mode=m; store.set("mode",m);
+  document.querySelectorAll("#modeSeg button").forEach(b=>b.classList.toggle("on",b.dataset.mode===m));
+  $("saPre").classList.toggle("hidden",m!=="sa");
+  $("condWrap").classList.toggle("hidden",m==="sa");
+  $("hint").placeholder = m==="sa" ? "π.χ. Ρόμα φούτερ Heritage, κόκκινο" : "π.χ. φανέλα 2004, φορεμένη 2 φορές, έχει λεκέ";
+  $("result").classList.add("hidden"); $("resultSA").classList.add("hidden");
+}
+document.querySelectorAll("#modeSeg button").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+$("saMfr").onchange=()=>$("saMfrOther").classList.toggle("hidden",$("saMfr").value!=="__other");
+function saMfr(){ return $("saMfr").value==="__other" ? $("saMfrOther").value.trim() : $("saMfr").value; }
+
+function buildPromptSA(hint,mfr){
+  const own = mfr==="SPORTARENA";
+  return `Είσαι υπεύθυνος καταλόγου του ελληνικού e-shop αθλητικών ειδών sportarena.gr (φανέλες, φούτερ, μπλουζάκια, αναμνηστικά ποδοσφαιρικών ομάδων). Δες τις φωτογραφίες του προϊόντος.
+${hint ? "Ο ιδιοκτήτης λέει: " + hint : ""}
+Κατασκευαστής: ${mfr}.
+
+Κανόνες:
+- Ελληνικός τίτλος: όνομα ομάδας στα ελληνικά, μετά είδος, σειρά/μοντέλο αν φαίνεται, και χρώμα. Παράδειγμα: «Ρόμα φούτερ με κουκούλα Heritage, κόκκινο».
+- Αγγλικός τίτλος: ίδιο περιεχόμενο στα αγγλικά, π.χ. «AS Roma Heritage hoodie, red».
+- Περιγραφές σύντομες, 2-3 προτάσεις, χωρίς υπερβολές και χωρίς emoji. Η αγγλική στα αγγλικά.
+- Μην γράψεις «επίσημο» / «official» ή «αυθεντικό» εκτός αν φαίνεται καθαρά επίσημη ετικέτα της ομάδας ή της μάρκας.
+${own ? "- Είναι δικό μας τύπωμα SPORTARENA: τα μπλουζάκια είναι 100% οργανικό βαμβάκι, regular fit. Τα φούτερ είναι 80% βαμβάκι - 20% πολυεστέρας, εσωτερικό χνουδωτό fleece, κουκούλα και τσέπη καγκουρό, regular fit. Ανέφερε τη σύνθεση που ταιριάζει." : "- Μην επινοείς σύνθεση υφάσματος· γράψε την μόνο αν φαίνεται στην ετικέτα."}
+- Κατηγορία: διάλεξε πρωτάθλημα από: ${SA_LEAGUES.join(" | ")}. Η ομάδα στα ελληνικά όπως τη γράφουν οι Έλληνες φίλαθλοι (π.χ. Ρόμα, Μάντσεστερ Γιουνάιτεντ, Παναθηναϊκός).
+- Αν δεν αναγνωρίζεις την ομάδα, γράψ' το στο warnings.
+
+Επέστρεψε ΜΟΝΟ JSON:
+{
+ "team_gr": "", "team_en": "", "league_gr": "", "product_type_gr": "π.χ. φανέλα, φούτερ, μπλουζάκι, κασκόλ",
+ "sized": true ή false (αν είναι ρούχο με μεγέθη),
+ "color_gr": "", "title_gr": "", "title_en": "", "desc_gr": "", "desc_en": "",
+ "model_suggest": "σύντομος κωδικός με λατινικά κεφαλαία, π.χ. ROMA-HOOD-HER-RED",
+ "price_suggest": αριθμός (τυπική τιμή λιανικής στην Ελλάδα σε €, για καινούργιο) ή null,
+ "confidence": "υψηλή | μέτρια | χαμηλή",
+ "warnings": ""
+}`;
+}
+function showResultSA(d){
+  saCur={ id: Date.now(), data:d };
+  $("saName").textContent = d.title_gr || "Προϊόν";
+  $("saChips").innerHTML=[d.team_gr,d.league_gr,d.product_type_gr,d.color_gr,d.confidence&&("Βεβαιότητα: "+d.confidence)].filter(Boolean).map(x=>'<span class="chip">'+esc(x)+'</span>').join("");
+  $("saWarn").textContent=d.warnings||""; $("saWarn").classList.toggle("hidden",!d.warnings);
+  $("saTitleGr").value=d.title_gr||""; $("saTitleEn").value=d.title_en||"";
+  $("saDescGr").value=d.desc_gr||""; $("saDescEn").value=d.desc_en||"";
+  $("saCat").value=[d.league_gr,d.team_gr].filter(Boolean).join(" > ");
+  $("saModel").value=d.model_suggest||"";
+  $("saPrice").value=""; $("saSpecial").value=""; $("saQty").value="";
+  document.querySelectorAll("#saSizes input").forEach(i=>i.value="");
+  $("saPriceHint").textContent = d.price_suggest ? ("Ενδεικτική λιανική στην Ελλάδα: ~"+euro(+d.price_suggest)+". Βάλε την τιμή σύμφωνα με τους κανόνες του προμηθευτή.") : "";
+  const ok=shots.some(s=>s.clean);
+  $("saThumbs").innerHTML=shots.map(s=>'<img src="'+(s.clean?URL.createObjectURL(s.clean):'data:image/jpeg;base64,'+s.thumb)+'" alt="">').join("");
+  $("saThumbMsg").textContent = ok ? "Αυτές οι φωτογραφίες θα ανέβουν (με λευκό φόντο)." : "Θα ανέβουν οι αρχικές φωτογραφίες.";
+  $("saMsg").classList.add("hidden");
+  $("resultSA").classList.remove("hidden");
+  $("resultSA").scrollIntoView({behavior:"smooth"});
+}
+function blobToB64(blob){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(",")[1]); r.onerror=rej; r.readAsDataURL(blob); }); }
+async function ghPut(path,b64,message){
+  const repo=store.get("ghRepo","")||"kotetsi/sportarena-inbox", tok=store.get("ghToken","");
+  const r=await fetch("https://api.github.com/repos/"+repo+"/contents/"+path.split("/").map(encodeURIComponent).join("/"),{
+    method:"PUT", headers:{"Authorization":"Bearer "+tok,"Accept":"application/vnd.github+json","Content-Type":"application/json"},
+    body:JSON.stringify({message, content:b64})});
+  if(!r.ok){ const j=await r.json().catch(()=>({})); const e=new Error((j.message||("HTTP "+r.status))); e.status=r.status; throw e; }
+}
+function saMsg(t,ok){ const m=$("saMsg"); m.className=ok?"okmsg":"note"; m.textContent=t; }
+$("saSend").onclick=async ()=>{
+  if(!saCur) return;
+  if(!store.get("ghToken","")){ saMsg("Βάλε πρώτα το GitHub token στις Ρυθμίσεις (⚙︎) → Σύνδεση με Sport Arena."); return; }
+  const price=parseFloat(String($("saPrice").value).replace(",","."));
+  if(!(price>0)){ saMsg("Βάλε τιμή πώλησης."); $("saPrice").focus(); return; }
+  const cat=$("saCat").value.trim(); if(!cat){ saMsg("Βάλε κατηγορία."); $("saCat").focus(); return; }
+  const model=$("saModel").value.trim(); if(!model){ saMsg("Βάλε κωδικό μοντέλου."); $("saModel").focus(); return; }
+  const mfr=saMfr(); if(!mfr){ saMsg("Διάλεξε κατασκευαστή."); return; }
+  const special=parseFloat(String($("saSpecial").value).replace(",","."));
+  if(special>0 && special>=price){ saMsg("Η ειδική τιμή πρέπει να είναι μικρότερη από την κανονική."); return; }
+  const sizes={}; document.querySelectorAll("#saSizes input").forEach(i=>{ const v=parseInt(i.value,10); sizes[i.dataset.size]= v>0?v:0; });
+  const sizedTotal=Object.values(sizes).reduce((a,b)=>a+b,0);
+  const qtyNoSize=parseInt($("saQty").value,10)||0;
+  if(sizedTotal>0 && qtyNoSize>0){ saMsg("Συμπλήρωσε ή μεγέθη ή ποσότητα χωρίς μεγέθη, όχι και τα δύο."); return; }
+  if(cleaning){ saMsg("Περίμενε λίγο, καθαρίζω ακόμα το φόντο…"); return; }
+  const btn=$("saSend"); btn.disabled=true; btn.innerHTML='<span class="spin"></span> Αποστολή…';
+  try{
+    const id=new Date().toISOString().replace(/[:.]/g,"-")+"_"+model.replace(/[^A-Za-z0-9_-]/g,"");
+    const imgs=[];
+    for(let i=0;i<shots.length;i++){
+      const s=shots[i];
+      const blob = s.clean || (s.file && s.file.type ? await shrinkBlob(s.file,1600) : b64ToBlob(s.b64));
+      const name="foto"+(i+1)+".jpg";
+      btn.innerHTML='<span class="spin"></span> Φωτογραφία '+(i+1)+'/'+shots.length+'…';
+      await ghPut("queue/"+id+"/"+name, await blobToB64(blob), "Φωτογραφία για "+model);
+      imgs.push(name);
+    }
+    const product={ version:1, created:new Date().toISOString(), status:0,
+      title_gr:$("saTitleGr").value.trim(), title_en:$("saTitleEn").value.trim(),
+      desc_gr:$("saDescGr").value.trim(), desc_en:$("saDescEn").value.trim(),
+      category_path:cat, team_gr:saCur.data.team_gr||"", league_gr:saCur.data.league_gr||"",
+      manufacturer:mfr, model, price, special: special>0?special:null, availability:$("saAvail").value,
+      sizes: sizedTotal>0?sizes:null, quantity: sizedTotal>0?sizedTotal:qtyNoSize, images:imgs };
+    const json=JSON.stringify(product,null,2);
+    await ghPut("queue/"+id+"/product.json", btoa(unescape(encodeURIComponent(json))), "Νέο προϊόν "+model);
+    saMsg("✓ Στάλθηκε. Θα ανέβει ανενεργό στο admin την επόμενη φορά που θα τρέξει το script στο laptop.",true);
+    btn.textContent="✓ Στάλθηκε";
+  }catch(e){
+    btn.disabled=false; btn.textContent="📤 Αποστολή στο Sport Arena (ανενεργό)";
+    saMsg(e.status===401||e.status===403||e.status===404 ? "Το GitHub αρνήθηκε ("+e.message+"). Έλεγξε το token και το repository στις Ρυθμίσεις." : "Δεν στάλθηκε: "+e.message);
+  }
+};
+$("saNewTop").onclick=newItem;
+/* settings */
+$("ghToken").value=store.get("ghToken",""); $("ghRepo").value=store.get("ghRepo","");
+function ghSaveFn(){ store.set("ghToken",$("ghToken").value.trim()); store.set("ghRepo",$("ghRepo").value.trim()); }
+$("ghSave").onclick=()=>{ ghSaveFn(); toast("Αποθηκεύτηκε"); };
+$("ghTest").onclick=async ()=>{
+  ghSaveFn(); const m=$("ghMsg"); m.className="muted"; m.textContent="Έλεγχος…";
+  const repo=store.get("ghRepo","")||"kotetsi/sportarena-inbox";
+  try{
+    const r=await fetch("https://api.github.com/repos/"+repo,{headers:{"Authorization":"Bearer "+store.get("ghToken",""),"Accept":"application/vnd.github+json"}});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(j.message||("HTTP "+r.status));
+    const push=j.permissions&&j.permissions.push;
+    m.className=push?"okmsg":"note";
+    m.textContent=push?("Συνδέθηκε με το "+j.full_name+". Μπορείς να στέλνεις προϊόντα."):"Το token βλέπει το repository αλλά δεν μπορεί να γράψει. Δώσε του «Contents: Read and write».";
+  }catch(e){ m.className="note"; m.textContent="Πρόβλημα: "+e.message; }
+};
+setMode(mode);
 
 /* ---------- backup ---------- */
 $("exp").onclick=()=>{ const blob=new Blob([JSON.stringify(store.get("items",[]),null,1)],{type:"application/json"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="poso-kanei-lista.json"; a.click(); };
