@@ -119,12 +119,15 @@
         <p class="muted" id="rWhy" style="margin-top:10px"></p>
         <p class="muted" id="rSecs" style="margin:0"></p>
         <div id="rCalib" class="okmsg hidden"></div>
-        <p class="muted" style="margin:12px 0 6px">Έλεγξε πριν βάλεις τιμή:</p>
-        <div class="row">
-          <a class="btn" id="lVinted" target="_blank" rel="noopener">Vinted Ελλάδα</a>
-          <a class="btn" id="lEbay" target="_blank" rel="noopener">eBay πωλημένα</a>
-          <a class="btn" id="lSkroutz" target="_blank" rel="noopener">Skroutz (καινούργιο)</a>
-        </div>
+        <details style="margin:12px 0 4px">
+          <summary class="muted" style="cursor:pointer">🔍 Θέλεις να συγκρίνεις την τιμή με άλλες αγγελίες; (προαιρετικό)</summary>
+          <p class="muted" style="margin:6px 0">Αυτά απλώς <b>ψάχνουν</b> παρόμοια για να δεις τιμές. Δεν ανεβάζουν τίποτα.</p>
+          <div class="row">
+            <a class="btn" id="lVinted" target="_blank" rel="noopener" style="font-weight:500;font-size:14px">Παρόμοια στο Vinted</a>
+            <a class="btn" id="lEbay" target="_blank" rel="noopener" style="font-weight:500;font-size:14px">Πωλημένα στο eBay</a>
+            <a class="btn" id="lSkroutz" target="_blank" rel="noopener" style="font-weight:500;font-size:14px">Καινούργιο στο Skroutz</a>
+          </div>
+        </details>
         <label for="finalPrice">Τελική τιμή που θα βάλεις (€)</label>
         <input type="number" id="finalPrice" inputmode="decimal" step="0.5">
       </div>
@@ -149,8 +152,8 @@
         <p style="margin:14px 0 6px;font-weight:600">Ανέβασμα στο Vinted σε 2 βήματα</p>
         <button class="btn primary big" id="openVinted">① 💾 Αποθήκευση φωτογραφιών στη Συλλογή</button>
         <div style="height:8px"></div>
-        <a class="btn big" id="goVinted" href="https://www.vinted.gr/items/new" target="_blank" rel="noopener">② Άνοιγμα Vinted</a>
-        <p class="muted">Στο Vinted: «Πούλησε» → «Πρόσθεσε φωτογραφίες» → διάλεξε τις τελευταίες από τη Συλλογή (όχι νέα λήψη). Στην περιγραφή κάνε <b>Επικόλληση</b>, ο τίτλος και η περιγραφή είναι ήδη αντιγραμμένα.</p>
+        <a class="btn big" id="goVinted" href="https://www.vinted.gr/items/new" target="_blank" rel="noopener">② Άνοιγμα Vinted για καταχώριση</a>
+        <p class="muted">Αν ανοίξει η σελίδα του Vinted αντί για την εφαρμογή, άνοιξε απλώς την εφαρμογή Vinted από την αρχική σου οθόνη. Εκεί: «Πούλησε» → «Πρόσθεσε φωτογραφίες» → διάλεξε τις τελευταίες από τη Συλλογή (όχι νέα λήψη). Στην περιγραφή κάνε <b>Επικόλληση</b>, ο τίτλος και η περιγραφή είναι ήδη αντιγραμμένα.</p>
         <div id="afterShare" class="okmsg hidden">
           ✓ Αποθηκεύτηκε και στη Λίστα σου. Τώρα πάτα «② Άνοιγμα Vinted».
           <div class="row" style="margin-top:8px">
@@ -198,7 +201,7 @@
     </div>
     <div class="card">
       <h2>Αντίγραφο ασφαλείας</h2>
-      <p class="muted">Έκδοση 10</p>
+      <p class="muted">Έκδοση 11</p>
       <div class="row">
         <button class="btn" id="exp">Εξαγωγή λίστας</button>
         <button class="btn" id="impBtn">Εισαγωγή</button>
