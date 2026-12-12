@@ -198,7 +198,7 @@
     </div>
     <div class="card">
       <h2>Αντίγραφο ασφαλείας</h2>
-      <p class="muted">Έκδοση 9</p>
+      <p class="muted">Έκδοση 10</p>
       <div class="row">
         <button class="btn" id="exp">Εξαγωγή λίστας</button>
         <button class="btn" id="impBtn">Εισαγωγή</button>
@@ -403,8 +403,9 @@ $("go").onclick=analyze;
 function calibration(){
   const by={};
   for(const it of store.get("items",[])){
-    if(it.status!=="sold"||!it.soldPrice||!it.est||!it.est.normal) continue;
-    const c=it.category||"Άλλο"; (by[c]=by[c]||[]).push(it.soldPrice/it.est.normal);
+    const base=(it.estRaw&&it.estRaw.normal)||(it.est&&it.est.normal);
+    if(it.status!=="sold"||!it.soldPrice||!base) continue;
+    const c=it.category||"Άλλο"; (by[c]=by[c]||[]).push(it.soldPrice/base);
   }
   const out={};
   for(const c in by){ const a=by[c].slice().sort((x,y)=>x-y); const mid=a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2; out[c]={n:a.length,ratio:mid}; }
@@ -418,6 +419,7 @@ function showResult(d){
   let q=+d.price_quick||0, n=+d.price_normal||0, h=+d.price_high||0;
   if(!n){ n = q && h ? (q+h)/2 : (q||h||5); }
   if(!q) q=n*0.75; if(!h) h=n*1.3;
+  const estRaw={quick:round05(q),normal:round05(n),high:round05(h)};
   const cal=calibration()[cat]; let calNote="";
   if(cal && cal.n>=3 && cal.ratio>0.2 && cal.ratio<3){
     q*=cal.ratio; n*=cal.ratio; h*=cal.ratio;
@@ -425,7 +427,7 @@ function showResult(d){
   }
   cur={ id:Date.now(), date:new Date().toISOString(), name:d.item_name||"Αντικείμενο", brand:d.brand||"", category:cat,
     vcat:d.vinted_category_hint||"", size:d.size||"", condition:d.condition||"", search_gr:d.search_gr||d.item_name||"", search_en:d.search_en||d.search_gr||"",
-    est:{quick:round05(q),normal:round05(n),high:round05(h)}, newPrice:d.new_price_gr||null, why:d.why||"", confidence:d.confidence||"", warnings:d.warnings||"",
+    est:{quick:round05(q),normal:round05(n),high:round05(h)}, estRaw, newPrice:d.new_price_gr||null, why:d.why||"", confidence:d.confidence||"", warnings:d.warnings||"",
     thumb:shots[0]?shots[0].thumb:"", status:"listed" };
   $("rName").textContent=cur.name;
   $("rChips").innerHTML=[cur.brand,cur.size&&("Μέγεθος "+cur.size),cur.condition,cur.category,cur.confidence&&("Βεβαιότητα: "+cur.confidence)]
@@ -527,7 +529,8 @@ function queueClean(s){
   s.cleanP = bgQueue = bgQueue.then(async ()=>{
     try{
       if(!bgLib) bgLib = await import("./bgremove.js");
-      const src = s.file && s.file.type ? s.file : b64ToBlob(s.b64);
+      // μικραίνει πρώτα στα 1280px: οι φωτογραφίες 12MP του iPhone γεμίζουν τη μνήμη του Safari
+      const src = s.file && s.file.type ? await shrinkBlob(s.file,1280) : b64ToBlob(s.b64);
       const cut = await bgLib.removeBackground(src, { publicPath: new URL("bg/", location.href).href, model:"small", output:{format:"image/png"} });
       s.clean = await onWhite(cut);
       s.cleanB64 = await blobToB64Small(s.clean, 800);
@@ -545,6 +548,12 @@ function showCleanThumbs(){
   $("cleanThumbs").innerHTML = shots.map((s,i)=>s.clean?'<div style="position:relative"><img src="'+URL.createObjectURL(s.clean)+'" alt=""><button data-orig="'+i+'" style="position:absolute;bottom:-6px;right:-6px;border-radius:8px;border:0;background:#16202a;color:#fff;font-size:11px;padding:3px 6px">αρχική</button></div>':'').join("");
   $("cleanThumbs").querySelectorAll("[data-orig]").forEach(b=>b.onclick=()=>{ shots[+b.dataset.orig].clean=null; b.parentElement.style.opacity=.35; b.textContent="αρχική ✓"; });
   $("cleanMsg").textContent="Αυτές ανεβαίνουν στο Vinted. Πάτα «αρχική» σε όποια θέλεις χωρίς καθάρισμα.";
+}
+function shrinkBlob(file,max){
+  return new Promise((res,rej)=>{ const u=URL.createObjectURL(file); const im=new Image();
+    im.onload=()=>{ const s=Math.min(1,max/Math.max(im.width,im.height)); const c=document.createElement("canvas"); c.width=Math.round(im.width*s); c.height=Math.round(im.height*s);
+      c.getContext("2d").drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(u); c.toBlob(b=>b?res(b):rej(new Error("canvas")),"image/jpeg",.92); };
+    im.onerror=()=>{ URL.revokeObjectURL(u); rej(new Error("img")); }; im.src=u; });
 }
 function blobToB64Small(blob,max){
   return new Promise((res,rej)=>{ const u=URL.createObjectURL(blob); const im=new Image();
@@ -583,8 +592,16 @@ $("impBtn").onclick=()=>$("imp").click();
 $("imp").onchange=async e=>{ try{ const arr=JSON.parse(await e.target.files[0].text()); if(Array.isArray(arr)){ store.set("items",arr); toast("Έγινε εισαγωγή"); renderHist(); } }catch(err){ toast("Λάθος αρχείο"); } e.target.value=""; };
 
 refreshKeyWarn();
-if("serviceWorker" in navigator && location.protocol==="https:") navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>r.update()).catch(()=>{});
-if("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("controllerchange",()=>{ if(!window.__reloaded){ window.__reloaded=1; location.reload(); } });
+if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")) navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>r.update()).catch(()=>{});
+// ξαναφορτώνει μόνο όταν ήρθε νέα έκδοση και ο χρήστης δεν έχει ξεκινήσει κάτι
+if("serviceWorker" in navigator){
+  const hadCtrl=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{
+    if(!hadCtrl || window.__reloaded) return;
+    if(shots.length || cur){ toast("Υπάρχει νέα έκδοση — θα φορτώσει την επόμενη φορά"); return; }
+    window.__reloaded=1; location.reload();
+  });
+}
 </script>
 </body>
 </html>
